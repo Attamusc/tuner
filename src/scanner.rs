@@ -11,7 +11,14 @@ pub fn scan(scan_paths: &[PathBuf], max_depth: usize, project_markers: &[String]
         if !scan_root.is_dir() {
             continue;
         }
-        scan_recursive(scan_root, scan_root, 1, max_depth, project_markers, &mut projects);
+        scan_recursive(
+            scan_root,
+            scan_root,
+            1,
+            max_depth,
+            project_markers,
+            &mut projects,
+        );
     }
     projects.sort_by(|a, b| a.name.cmp(&b.name));
     projects
@@ -35,10 +42,7 @@ fn scan_recursive(
                 .unwrap_or(&child)
                 .to_string_lossy()
                 .to_string();
-            projects.push(Project {
-                name,
-                path: child,
-            });
+            projects.push(Project { name, path: child });
         } else {
             scan_recursive(scan_root, &child, depth + 1, max_depth, markers, projects);
         }

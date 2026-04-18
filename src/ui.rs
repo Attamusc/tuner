@@ -4,15 +4,15 @@ use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use std::collections::HashSet;
 
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, Paragraph},
-    Frame,
 };
 
-use nucleo::{Config, Matcher, Utf32Str};
 use nucleo::pattern::{CaseMatching, Normalization, Pattern};
+use nucleo::{Config, Matcher, Utf32Str};
 
 use crate::entries::Entry;
 
@@ -36,7 +36,10 @@ struct App {
 impl App {
     fn new(entries: Vec<Entry>) -> Self {
         let filtered = (0..entries.len())
-            .map(|i| FilteredEntry { index: i, match_positions: HashSet::new() })
+            .map(|i| FilteredEntry {
+                index: i,
+                match_positions: HashSet::new(),
+            })
             .collect();
         App {
             entries,
@@ -49,7 +52,10 @@ impl App {
     fn update_filter(&mut self) {
         if self.query.is_empty() {
             self.filtered = (0..self.entries.len())
-                .map(|i| FilteredEntry { index: i, match_positions: HashSet::new() })
+                .map(|i| FilteredEntry {
+                    index: i,
+                    match_positions: HashSet::new(),
+                })
                 .collect();
         } else {
             let mut matcher = Matcher::new(Config::DEFAULT);
@@ -66,7 +72,8 @@ impl App {
                     let score = pattern.indices(haystack, &mut matcher, &mut indices)?;
                     indices.sort_unstable();
                     indices.dedup();
-                    let positions: HashSet<usize> = indices.into_iter().map(|i| i as usize).collect();
+                    let positions: HashSet<usize> =
+                        indices.into_iter().map(|i| i as usize).collect();
                     Some((i, score, positions))
                 })
                 .collect();
@@ -74,7 +81,10 @@ impl App {
             scored.sort_by(|a, b| b.1.cmp(&a.1));
             self.filtered = scored
                 .into_iter()
-                .map(|(index, _, match_positions)| FilteredEntry { index, match_positions })
+                .map(|(index, _, match_positions)| FilteredEntry {
+                    index,
+                    match_positions,
+                })
                 .collect();
         }
         self.selected = 0;
@@ -107,8 +117,8 @@ fn render(f: &mut Frame, app: &App) {
         .constraints([Constraint::Length(3), Constraint::Min(1)])
         .split(f.area());
 
-    let input = Paragraph::new(format!("> {}", app.query))
-        .block(Block::default().borders(Borders::BOTTOM));
+    let input =
+        Paragraph::new(format!("> {}", app.query)).block(Block::default().borders(Borders::BOTTOM));
     f.render_widget(input, chunks[0]);
 
     let items: Vec<ListItem> = app
@@ -160,14 +170,22 @@ fn render(f: &mut Frame, app: &App) {
             for (ci, ch) in text.chars().enumerate() {
                 let is_match = filtered.match_positions.contains(&ci);
                 if is_match != current_is_match && !current_run.is_empty() {
-                    let style = if current_is_match { highlight_style } else { row_style };
+                    let style = if current_is_match {
+                        highlight_style
+                    } else {
+                        row_style
+                    };
                     spans.push(Span::styled(std::mem::take(&mut current_run), style));
                 }
                 current_is_match = is_match;
                 current_run.push(ch);
             }
             if !current_run.is_empty() {
-                let style = if current_is_match { highlight_style } else { row_style };
+                let style = if current_is_match {
+                    highlight_style
+                } else {
+                    row_style
+                };
                 spans.push(Span::styled(current_run, style));
             }
 
@@ -181,10 +199,7 @@ fn render(f: &mut Frame, app: &App) {
 
 fn restore_terminal() {
     let _ = crossterm::terminal::disable_raw_mode();
-    let _ = crossterm::execute!(
-        std::io::stdout(),
-        crossterm::terminal::LeaveAlternateScreen
-    );
+    let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::LeaveAlternateScreen);
 }
 
 pub fn run(entries: Vec<Entry>) -> anyhow::Result<Option<Action>> {

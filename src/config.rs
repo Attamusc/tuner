@@ -19,7 +19,10 @@ impl Config {
 
     pub fn project_markers(&self) -> Vec<String> {
         self.project_markers.clone().unwrap_or_else(|| {
-            DEFAULT_PROJECT_MARKERS.iter().map(|s| s.to_string()).collect()
+            DEFAULT_PROJECT_MARKERS
+                .iter()
+                .map(|s| s.to_string())
+                .collect()
         })
     }
 }

@@ -14,7 +14,6 @@ impl Entry {
             Entry::Project(proj) => &proj.name,
         }
     }
-
 }
 
 pub fn build(mut workspaces: Vec<Workspace>, projects: Vec<Project>) -> Vec<Entry> {

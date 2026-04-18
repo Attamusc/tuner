@@ -8,17 +8,23 @@ use anyhow::{Context, Result};
 
 fn main() -> Result<()> {
     let config = config::Config::load()?;
-    let client = cmux::CmuxClient::new()
-        .context("Failed to initialize cmux client")?;
+    let client = cmux::CmuxClient::new().context("Failed to initialize cmux client")?;
 
-    let workspaces = client.list_workspaces()
+    let workspaces = client
+        .list_workspaces()
         .context("Failed to list cmux workspaces")?;
-    let projects = scanner::scan(&config.scan_paths, config.scan_depth(), &config.project_markers());
+    let projects = scanner::scan(
+        &config.scan_paths,
+        config.scan_depth(),
+        &config.project_markers(),
+    );
 
     let entries = entries::build(workspaces, projects);
 
     if entries.is_empty() {
-        eprintln!("No workspaces or projects found. Check your config at ~/.config/tuner/config.toml");
+        eprintln!(
+            "No workspaces or projects found. Check your config at ~/.config/tuner/config.toml"
+        );
         return Ok(());
     }
 
@@ -26,17 +32,22 @@ fn main() -> Result<()> {
 
     match action {
         Some(ui::Action::SwitchWorkspace { id }) => {
-            client.select_workspace(&id)
+            client
+                .select_workspace(&id)
                 .context("Failed to switch workspace")?;
         }
         Some(ui::Action::CreateWorkspace { path, name }) => {
-            let (id, ref_) = client.create_workspace()
+            let (id, ref_) = client
+                .create_workspace()
                 .context("Failed to create workspace")?;
-            client.rename_workspace(&ref_, &name)
+            client
+                .rename_workspace(&ref_, &name)
                 .context("Failed to rename workspace")?;
-            client.send_keys(&ref_, &format!("cd {}\n", path.display()))
+            client
+                .send_keys(&ref_, &format!("cd {}\n", path.display()))
                 .context("Failed to send cd command")?;
-            client.select_workspace(&id)
+            client
+                .select_workspace(&id)
                 .context("Failed to switch to new workspace")?;
         }
         None => {

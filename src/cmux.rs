@@ -66,11 +66,7 @@ impl CmuxClient {
             let rest = trimmed.trim_start_matches('*').trim();
 
             // Format: "workspace:N  Title  [selected]?"
-            let ref_ = rest
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .to_string();
+            let ref_ = rest.split_whitespace().next().unwrap_or("").to_string();
 
             if !ref_.starts_with("workspace:") {
                 continue;
@@ -78,10 +74,7 @@ impl CmuxClient {
 
             // Title is everything after the ref, minus trailing [selected]
             let after_ref = rest[ref_.len()..].trim();
-            let title = after_ref
-                .trim_end_matches("[selected]")
-                .trim()
-                .to_string();
+            let title = after_ref.trim_end_matches("[selected]").trim().to_string();
 
             let is_current = self
                 .caller_workspace_ref
@@ -91,7 +84,7 @@ impl CmuxClient {
 
             workspaces.push(Workspace {
                 id: ref_.clone(),
-                ref_: ref_,
+                ref_,
                 title,
                 selected,
                 is_current,
