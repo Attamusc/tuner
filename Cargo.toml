@@ -2,6 +2,11 @@
 name = "tuner"
 version = "0.1.0"
 edition = "2024"
+description = "Fast fuzzy-finder for cmux workspaces and project directories"
+license = "MIT"
+repository = "https://github.com/Attamusc/tuner"
+keywords = ["cmux", "terminal", "fuzzy-finder", "tui"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 ratatui = "0.29"

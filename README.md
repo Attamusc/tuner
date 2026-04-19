@@ -38,7 +38,6 @@ Fuzzy search filters across both lists in real time with matched characters high
 | Type | Fuzzy search |
 | ↑ / Ctrl+P | Move up |
 | ↓ / Ctrl+N | Move down |
-| j / k | Move up/down (when query is empty) |
 | Enter | Select entry |
 | Backspace | Delete last character |
 | Esc / Ctrl+C | Quit |
@@ -83,13 +82,23 @@ scan_depth = 4
 project_markers = [".git", ".jj"]
 ```
 
-## Keyboard Shortcut Setup
+## Shell Integration
 
-Tuner works best when bound to a quick keyboard shortcut so you can summon it instantly.
+Tuner can register a ZLE widget so you can summon it with a single keystroke.
 
-### Shell keybinding (recommended)
+### zsh (recommended)
 
-The most reliable approach. Add to your shell config:
+Add to your `~/.zshrc`:
+
+```zsh
+eval "$(tuner init zsh)"
+```
+
+This binds **Ctrl+F** to launch tuner as a clean ZLE widget — it takes over the terminal, and your prompt redraws cleanly after you exit.
+
+### Other approaches
+
+If you prefer a simpler binding or use a different shell:
 
 **zsh** (`~/.zshrc`):
 

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
-use std::time::Duration;
 use std::collections::HashSet;
+use std::time::Duration;
 
 use ratatui::{
     Frame,

@@ -35,15 +35,6 @@ Allow managing cmux workspaces from within Tuner:
 
 Track recently-selected projects and surface them at the top of the list. Would require a small local state file (e.g. `~/.local/share/tuner/recents`).
 
-## Configurable Scan Depth and Project Markers
-
-Currently scans two levels deep and looks for `.git` or `.jj`. These should be configurable:
-
-```toml
-scan_depth = 3
-project_markers = [".git", ".jj", "Cargo.toml", "package.json"]
-```
-
 ## Background Scanning
 
 For large project trees, scanning on startup adds latency. A background scanning approach would:

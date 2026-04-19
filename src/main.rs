@@ -7,6 +7,11 @@ mod ui;
 
 use anyhow::{Context, Result};
 
+/// Shell-quote a string using single quotes, escaping any embedded single quotes.
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 fn main() -> Result<()> {
     match cli::parse() {
         cli::Mode::InitShell => {
@@ -52,8 +57,9 @@ fn main() -> Result<()> {
             client
                 .rename_workspace(&ref_, &name)
                 .context("Failed to rename workspace")?;
+            let quoted_path = shell_quote(&path.display().to_string());
             client
-                .send_keys(&ref_, &format!("cd {}\n", path.display()))
+                .send_keys(&ref_, &format!("cd {}\n", quoted_path))
                 .context("Failed to send cd command")?;
             client
                 .select_workspace(&id)

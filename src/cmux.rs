@@ -22,7 +22,14 @@ impl CmuxClient {
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("/tmp/cmux.sock"));
 
-        // Determine the caller's workspace so we can mark it as current
+        if !socket_path.exists() {
+            bail!(
+                "cmux socket not found at {}. Is cmux running? \
+                 Tuner must be run inside a cmux terminal.",
+                socket_path.display()
+            );
+        }
+
         let caller_workspace_ref = std::env::var("CMUX_WORKSPACE_ID").ok();
 
         Ok(Self {
