@@ -39,7 +39,19 @@ pub fn print_zsh_init() {
         r#"_tuner_widget() {{
   emulate -L zsh
   zle -I
+
+  # Disable bracketed paste so the terminal doesn't inject escape
+  # sequences into the input buffer while the TUI is running.
+  if [[ -n $zle_bracketed_paste ]]; then
+    print -nr ${{zle_bracketed_paste[2]}} >${{TTY:-/dev/tty}}
+  fi
+
   tuner < /dev/tty
+
+  if [[ -n $zle_bracketed_paste ]]; then
+    print -nr ${{zle_bracketed_paste[1]}} >${{TTY:-/dev/tty}}
+  fi
+
   zle reset-prompt
 }}
 

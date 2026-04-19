@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
+use std::time::Duration;
 use std::collections::HashSet;
 
 use ratatui::{
@@ -202,6 +203,18 @@ fn restore_terminal() {
     let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::LeaveAlternateScreen);
 }
 
+/// Drain any stale input events sitting in the terminal buffer.
+///
+/// When launched from a ZLE widget, ZSH's line editor can leave escape
+/// bytes (\x1b) in the input buffer. Crossterm interprets a lone \x1b
+/// as an Esc keypress, which would immediately exit the event loop.
+/// Polling with a zero timeout consumes these leftovers before we start.
+fn drain_pending_events() {
+    while event::poll(Duration::ZERO).unwrap_or(false) {
+        let _ = event::read();
+    }
+}
+
 pub fn run(entries: Vec<Entry>) -> anyhow::Result<Option<Action>> {
     // Install panic hook to restore terminal on panic
     let original_hook = std::panic::take_hook();
@@ -216,45 +229,49 @@ pub fn run(entries: Vec<Entry>) -> anyhow::Result<Option<Action>> {
     let backend = ratatui::backend::CrosstermBackend::new(stdout);
     let mut terminal = ratatui::Terminal::new(backend)?;
 
+    drain_pending_events();
+
     let mut app = App::new(entries);
 
-    let result = loop {
-        terminal.draw(|f| render(f, &app))?;
+    let result = (|| -> anyhow::Result<Option<Action>> {
+        loop {
+            terminal.draw(|f| render(f, &app))?;
 
-        if let Event::Key(key) = event::read()? {
-            match (key.code, key.modifiers) {
-                (KeyCode::Esc, _) | (KeyCode::Char('c'), KeyModifiers::CONTROL) => {
-                    break None;
+            if let Event::Key(key) = event::read()? {
+                match (key.code, key.modifiers) {
+                    (KeyCode::Esc, _) | (KeyCode::Char('c'), KeyModifiers::CONTROL) => {
+                        return Ok(None);
+                    }
+                    (KeyCode::Enter, _) => {
+                        return Ok(app.selected_action());
+                    }
+                    (KeyCode::Up, _) | (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
+                        app.move_selection(-1);
+                    }
+                    (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => {
+                        app.move_selection(1);
+                    }
+                    (KeyCode::Char('k'), KeyModifiers::NONE) if app.query.is_empty() => {
+                        app.move_selection(-1);
+                    }
+                    (KeyCode::Char('j'), KeyModifiers::NONE) if app.query.is_empty() => {
+                        app.move_selection(1);
+                    }
+                    (KeyCode::Char(c), _) => {
+                        app.query.push(c);
+                        app.update_filter();
+                    }
+                    (KeyCode::Backspace, _) => {
+                        app.query.pop();
+                        app.update_filter();
+                    }
+                    _ => {}
                 }
-                (KeyCode::Enter, _) => {
-                    break app.selected_action();
-                }
-                (KeyCode::Up, _) | (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
-                    app.move_selection(-1);
-                }
-                (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => {
-                    app.move_selection(1);
-                }
-                (KeyCode::Char('k'), KeyModifiers::NONE) if app.query.is_empty() => {
-                    app.move_selection(-1);
-                }
-                (KeyCode::Char('j'), KeyModifiers::NONE) if app.query.is_empty() => {
-                    app.move_selection(1);
-                }
-                (KeyCode::Char(c), _) => {
-                    app.query.push(c);
-                    app.update_filter();
-                }
-                (KeyCode::Backspace, _) => {
-                    app.query.pop();
-                    app.update_filter();
-                }
-                _ => {}
             }
         }
-    };
+    })();
 
     restore_terminal();
 
-    Ok(result)
+    result
 }
