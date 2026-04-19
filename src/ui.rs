@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Direction, Layout},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, Paragraph},
+    widgets::{Block, BorderType, Borders, List, ListItem, Padding, Paragraph},
 };
 
 use nucleo::pattern::{CaseMatching, Normalization, Pattern};
@@ -17,10 +17,30 @@ use nucleo::{Config, Matcher, Utf32Str};
 
 use crate::entries::Entry;
 
+// -- Colors ------------------------------------------------------------------
+
+const BORDER: Color = Color::Indexed(240); // gray
+const INPUT_FG: Color = Color::White;
+const PROMPT_FG: Color = Color::Indexed(75); // blue
+const COUNT_FG: Color = Color::Indexed(243); // dim gray
+const POINTER_FG: Color = Color::Indexed(75); // blue
+const MATCH_FG: Color = Color::Indexed(215); // orange
+const SELECTED_FG: Color = Color::White;
+const WORKSPACE_FG: Color = Color::White;
+const WORKSPACE_CURRENT_FG: Color = Color::Indexed(114); // green
+const PROJECT_FG: Color = Color::Indexed(245); // dim
+
+const POINTER: &str = "▌";
+const POINTER_EMPTY: &str = " ";
+
+// -- Public types ------------------------------------------------------------
+
 pub enum Action {
     SwitchWorkspace { id: String },
     CreateWorkspace { path: PathBuf, name: String },
 }
+
+// -- Internal state ----------------------------------------------------------
 
 struct FilteredEntry {
     index: usize,
@@ -91,6 +111,7 @@ impl App {
                 .collect();
         }
         self.selected = 0;
+        self.scroll_offset = 0;
     }
 
     fn move_selection(&mut self, delta: i32) {
@@ -124,17 +145,104 @@ impl App {
     }
 }
 
+// -- Rendering ---------------------------------------------------------------
+
 fn render(f: &mut Frame, app: &mut App) {
+    let area = f.area();
+
+    // Input bar (3 lines: border + content + border) at the bottom,
+    // results list fills the rest above it.
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(3), Constraint::Min(1)])
-        .split(f.area());
+        .constraints([Constraint::Min(3), Constraint::Length(3)])
+        .split(area);
 
-    let input =
-        Paragraph::new(format!("> {}", app.query)).block(Block::default().borders(Borders::BOTTOM));
-    f.render_widget(input, chunks[0]);
+    render_results(f, chunks[0], app);
+    render_input(f, chunks[1], app);
+}
 
-    let list_height = chunks[1].height as usize;
+fn render_input(f: &mut Frame, area: Rect, app: &App) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(BORDER))
+        .padding(Padding::horizontal(1));
+
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    // Split inner into: prompt | query | count
+    let result_count = format!(
+        " {}/{}",
+        if app.filtered.is_empty() {
+            0
+        } else {
+            app.selected + 1
+        },
+        app.filtered.len()
+    );
+    let count_width = result_count.len() as u16;
+
+    let input_chunks = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Length(2), // prompt icon + space
+            Constraint::Min(1),    // query text
+            Constraint::Length(count_width),
+        ])
+        .split(inner);
+
+    // Prompt icon
+    let prompt = Paragraph::new(Span::styled(
+        "❯ ",
+        Style::default().fg(PROMPT_FG).add_modifier(Modifier::BOLD),
+    ));
+    f.render_widget(prompt, input_chunks[0]);
+
+    // Query text
+    let query = Paragraph::new(Span::styled(
+        &app.query,
+        Style::default().fg(INPUT_FG).add_modifier(Modifier::BOLD),
+    ));
+    f.render_widget(query, input_chunks[1]);
+
+    // Cursor
+    let cursor_x = input_chunks[1].x + app.query.len() as u16;
+    let cursor_y = input_chunks[1].y;
+    if cursor_x < input_chunks[1].x + input_chunks[1].width {
+        f.set_cursor_position((cursor_x, cursor_y));
+    }
+
+    // Result count
+    let count = Paragraph::new(Span::styled(result_count, Style::default().fg(COUNT_FG)))
+        .alignment(Alignment::Right);
+    f.render_widget(count, input_chunks[2]);
+}
+
+fn render_results(f: &mut Frame, area: Rect, app: &mut App) {
+    let block = Block::default()
+        .title(
+            Line::from(" Results ")
+                .style(Style::default().fg(BORDER))
+                .centered(),
+        )
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(BORDER))
+        .padding(Padding::horizontal(1));
+
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let list_height = inner.height as usize;
     app.ensure_visible(list_height);
 
     let items: Vec<ListItem> = app
@@ -147,41 +255,44 @@ fn render(f: &mut Frame, app: &mut App) {
             let entry = &app.entries[filtered.index];
             let is_selected = i == app.selected;
 
-            let (prefix, base_style) = match entry {
-                Entry::Workspace(ws) if ws.is_current => (
-                    "● ",
-                    Style::default()
-                        .fg(Color::Green)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Entry::Workspace(_) => ("  ", Style::default().fg(Color::White)),
-                Entry::Project(_) => ("  ", Style::default().fg(Color::DarkGray)),
-            };
-
-            let row_style = if is_selected {
-                Style::default()
-                    .bg(Color::DarkGray)
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                base_style
-            };
-
-            let highlight_style = if is_selected {
-                Style::default()
-                    .bg(Color::DarkGray)
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD)
+            // Pointer
+            let pointer_style = if is_selected {
+                Style::default().fg(POINTER_FG)
             } else {
                 Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD)
+            };
+            let pointer = if is_selected { POINTER } else { POINTER_EMPTY };
+
+            // Entry type indicator + base color
+            let (type_indicator, base_fg) = match entry {
+                Entry::Workspace(ws) if ws.is_current => ("● ", WORKSPACE_CURRENT_FG),
+                Entry::Workspace(_) => ("  ", WORKSPACE_FG),
+                Entry::Project(_) => ("  ", PROJECT_FG),
+            };
+
+            let entry_fg = if is_selected { SELECTED_FG } else { base_fg };
+            let entry_style = if is_selected {
+                Style::default().fg(entry_fg).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(entry_fg)
+            };
+            let match_style = Style::default().fg(MATCH_FG).add_modifier(Modifier::BOLD);
+
+            let type_style = match entry {
+                Entry::Workspace(ws) if ws.is_current => Style::default()
+                    .fg(WORKSPACE_CURRENT_FG)
+                    .add_modifier(Modifier::BOLD),
+                _ => entry_style,
             };
 
             let text = entry.display_text();
 
-            // Build spans: prefix + text with highlighted match positions
-            let mut spans: Vec<Span> = vec![Span::styled(prefix, row_style)];
+            // Build spans: pointer + type indicator + text with highlights
+            let mut spans: Vec<Span> = vec![
+                Span::styled(pointer, pointer_style),
+                Span::styled(type_indicator, type_style),
+            ];
+
             let mut current_run = String::new();
             let mut current_is_match = false;
 
@@ -189,9 +300,9 @@ fn render(f: &mut Frame, app: &mut App) {
                 let is_match = filtered.match_positions.contains(&ci);
                 if is_match != current_is_match && !current_run.is_empty() {
                     let style = if current_is_match {
-                        highlight_style
+                        match_style
                     } else {
-                        row_style
+                        entry_style
                     };
                     spans.push(Span::styled(std::mem::take(&mut current_run), style));
                 }
@@ -200,9 +311,9 @@ fn render(f: &mut Frame, app: &mut App) {
             }
             if !current_run.is_empty() {
                 let style = if current_is_match {
-                    highlight_style
+                    match_style
                 } else {
-                    row_style
+                    entry_style
                 };
                 spans.push(Span::styled(current_run, style));
             }
@@ -212,8 +323,10 @@ fn render(f: &mut Frame, app: &mut App) {
         .collect();
 
     let list = List::new(items);
-    f.render_widget(list, chunks[1]);
+    f.render_widget(list, inner);
 }
+
+// -- Terminal lifecycle ------------------------------------------------------
 
 fn restore_terminal() {
     let _ = crossterm::terminal::disable_raw_mode();
