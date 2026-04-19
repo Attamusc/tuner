@@ -100,11 +100,14 @@ impl CmuxClient {
     }
 
     pub fn create_workspace(&self) -> Result<(String, String)> {
-        // new-workspace creates and outputs the ref
         let output = self.run(&["new-workspace"])?;
-        let ref_ = output.trim().to_string();
-        // For cmux, id and ref are the same (workspace:N)
-        Ok((ref_.clone(), ref_))
+        // Output is "OK <uuid>" — strip the prefix to get the workspace id.
+        let id = output
+            .trim()
+            .strip_prefix("OK ")
+            .unwrap_or(output.trim())
+            .to_string();
+        Ok((id.clone(), id))
     }
 
     pub fn rename_workspace(&self, ref_: &str, title: &str) -> Result<()> {
