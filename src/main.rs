@@ -1,3 +1,4 @@
+mod cli;
 mod cmux;
 mod config;
 mod entries;
@@ -7,6 +8,14 @@ mod ui;
 use anyhow::{Context, Result};
 
 fn main() -> Result<()> {
+    match cli::parse() {
+        cli::Mode::InitShell => {
+            cli::print_zsh_init();
+            return Ok(());
+        }
+        cli::Mode::Tui => {}
+    }
+
     let config = config::Config::load()?;
     let client = cmux::CmuxClient::new().context("Failed to initialize cmux client")?;
 
