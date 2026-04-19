@@ -31,6 +31,7 @@ struct App {
     entries: Vec<Entry>,
     query: String,
     selected: usize,
+    scroll_offset: usize,
     filtered: Vec<FilteredEntry>,
 }
 
@@ -46,6 +47,7 @@ impl App {
             entries,
             query: String::new(),
             selected: 0,
+            scroll_offset: 0,
             filtered,
         }
     }
@@ -96,8 +98,18 @@ impl App {
         if len == 0 {
             return;
         }
-        let new_selected = (self.selected as i32 + delta).rem_euclid(len as i32) as usize;
-        self.selected = new_selected;
+        self.selected = (self.selected as i32 + delta).rem_euclid(len as i32) as usize;
+    }
+
+    fn ensure_visible(&mut self, list_height: usize) {
+        if list_height == 0 {
+            return;
+        }
+        if self.selected < self.scroll_offset {
+            self.scroll_offset = self.selected;
+        } else if self.selected >= self.scroll_offset + list_height {
+            self.scroll_offset = self.selected - list_height + 1;
+        }
     }
 
     fn selected_action(&self) -> Option<Action> {
@@ -112,7 +124,7 @@ impl App {
     }
 }
 
-fn render(f: &mut Frame, app: &App) {
+fn render(f: &mut Frame, app: &mut App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Length(3), Constraint::Min(1)])
@@ -122,10 +134,15 @@ fn render(f: &mut Frame, app: &App) {
         Paragraph::new(format!("> {}", app.query)).block(Block::default().borders(Borders::BOTTOM));
     f.render_widget(input, chunks[0]);
 
+    let list_height = chunks[1].height as usize;
+    app.ensure_visible(list_height);
+
     let items: Vec<ListItem> = app
         .filtered
         .iter()
         .enumerate()
+        .skip(app.scroll_offset)
+        .take(list_height)
         .map(|(i, filtered)| {
             let entry = &app.entries[filtered.index];
             let is_selected = i == app.selected;
@@ -235,7 +252,7 @@ pub fn run(entries: Vec<Entry>) -> anyhow::Result<Option<Action>> {
 
     let result = (|| -> anyhow::Result<Option<Action>> {
         loop {
-            terminal.draw(|f| render(f, &app))?;
+            terminal.draw(|f| render(f, &mut app))?;
 
             if let Event::Key(key) = event::read()? {
                 match (key.code, key.modifiers) {
@@ -249,12 +266,6 @@ pub fn run(entries: Vec<Entry>) -> anyhow::Result<Option<Action>> {
                         app.move_selection(-1);
                     }
                     (KeyCode::Down, _) | (KeyCode::Char('n'), KeyModifiers::CONTROL) => {
-                        app.move_selection(1);
-                    }
-                    (KeyCode::Char('k'), KeyModifiers::NONE) if app.query.is_empty() => {
-                        app.move_selection(-1);
-                    }
-                    (KeyCode::Char('j'), KeyModifiers::NONE) if app.query.is_empty() => {
                         app.move_selection(1);
                     }
                     (KeyCode::Char(c), _) => {
